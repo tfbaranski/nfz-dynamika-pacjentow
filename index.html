@@ -131,6 +131,7 @@ th .sw,td .sw{flex:none}
 </div>
 <div class="filters"><div class="frow">
  <div class="f wide"><label for="f-prog">Program lekowy</label><select id="f-prog"><option>Ładowanie danych…</option></select></div>
+ <div class="f wide"><label for="f-sub">Produkt / substancja</label><select id="f-sub"></select></div>
  <div class="f"><label for="f-q">Kwartał (vs poprzedni)</label><select id="f-q"></select></div>
  <div class="f"><label for="f-ow">Województwo (opcjonalnie)</label><select id="f-ow"></select></div>
  <div class="f" style="flex:1.6"><label for="f-sort">Kolejność ośrodków</label><select id="f-sort">
@@ -177,10 +178,11 @@ const tip=$('#tip');
 function showTip(html,ev){ tip.innerHTML=html; tip.hidden=false; const p=14,r=tip.getBoundingClientRect(); let x=ev.clientX+p,y=ev.clientY+p; if(x+r.width>innerWidth-8)x=ev.clientX-r.width-p; if(y+r.height>innerHeight-8)y=ev.clientY-r.height-p; x=Math.max(8,Math.min(x,innerWidth-r.width-8)); y=Math.max(8,y); tip.style.left=x+'px'; tip.style.top=y+'px'; }
 const hideTip=()=>{tip.hidden=true;};
 
-let D, S={prog:0,q:9,ow:-1,sort:{k:'net',d:-1},page:0}, ROWS=[], SER=[];
+let D, S={prog:0,sub:-1,q:9,ow:-1,sort:{k:'net',d:-1},page:0}, ROWS=[], SER=[];
 
 function series(){ // jak w dashboardzie: 7 pierwszych substancji programu + „Pozostałe”
   const subs=D.programs[S.prog].subs;
+  if(S.sub>=0) return [{name:subs[S.sub].inn,color:css(S.sub<7?SLOTS[S.sub]:'--other'),idx:[S.sub]}]; // kolor jak w widoku wszystkich leków
   const top=subs.slice(0,7).map((s,i)=>({name:s.inn,color:css(SLOTS[i]),idx:[i]}));
   if(subs.length>7) top.push({name:'Pozostałe ('+(subs.length-7)+')',color:css('--other'),idx:subs.map((_,i)=>i).slice(7)});
   return top;
@@ -192,8 +194,8 @@ function compute(){
   for(const r of D.qrec){
     if(r[1]!==S.prog||(r[3]!==q&&r[3]!==q-1)) continue;
     const c=D.centres[r[0]]; if(S.ow>=0&&c.ow!==S.ow) continue;
-    let o=m.get(r[0]); if(!o){ o={ci:r[0],cur:0,prev:0,d:new Array(SER.length).fill(0)}; m.set(r[0],o); }
     const k=sMap.get(r[2]); if(k==null) continue;
+    let o=m.get(r[0]); if(!o){ o={ci:r[0],cur:0,prev:0,d:new Array(SER.length).fill(0)}; m.set(r[0],o); }
     if(r[3]===q){ o.cur+=r[4]; o.d[k]+=r[4]; } else { o.prev+=r[4]; o.d[k]-=r[4]; }
   }
   ROWS=[...m.values()].filter(o=>o.cur>=0.5||o.prev>=0.5);
@@ -205,8 +207,10 @@ function compute(){
 function fill(sel,opts,val){ sel.innerHTML=opts.map(o=>`<option value="${esc(o.v)}"${String(o.v)===String(val)?' selected':''}>${esc(o.t)}</option>`).join(''); }
 function renderFilters(){
   fill($('#f-prog'),D.programs.map((p,i)=>({v:i,t:p.code+' '+p.name})),S.prog);
+  const subs=D.programs[S.prog].subs, hs=new Set(); for(const r of D.qrec) if(r[1]===S.prog) hs.add(r[2]);
+  fill($('#f-sub'),[{v:-1,t:'Wszystkie leki'+(subs.length>1?' ('+subs.length+')':'')}].concat(subs.map((x,i)=>({v:i,t:x.inn+(x.brands&&x.brands.length?' ('+x.brands.join(', ')+')':'')+(hs.has(i)?'':' – brak pacjentów')}))),S.sub);
   fill($('#f-q'),QL.map((t,i)=>({v:i,t})).slice(1).reverse(),S.q);
-  const has=new Set(); for(const r of D.qrec) if(r[1]===S.prog) has.add(D.centres[r[0]].ow);
+  const has=new Set(); for(const r of D.qrec) if(r[1]===S.prog&&(S.sub<0||r[2]===S.sub)) has.add(D.centres[r[0]].ow);
   fill($('#f-ow'),[{v:-1,t:'Cała Polska'}].concat(D.ow.map((o,i)=>({v:i,t:o+(has.has(i)?'':' (brak ośrodków)')}))),S.ow);
   $('#f-sort').value=S.sort.k+':'+S.sort.d;
 }
@@ -267,7 +271,7 @@ function renderPager(){
   $('#prev').disabled=S.page<=0; $('#next').disabled=S.page>=pages-1;
 }
 function renderLegend(){
-  $('#legend').innerHTML=SER.map(s=>`<span class="lg"><span class="sw" style="background:${s.color}"></span>${esc(s.name)}</span>`).join('')+`<span class="lg"><span class="sw net"></span>Zmiana netto (suma leków)</span>`;
+  $('#legend').innerHTML=SER.map(s=>`<span class="lg"><span class="sw" style="background:${s.color}"></span>${esc(s.name)}</span>`).join('')+`<span class="lg"><span class="sw net"></span>${S.sub>=0?'Zmiana netto':'Zmiana netto (suma leków)'}</span>`;
 }
 function renderTable(){
   const p0=S.page*PER, p1=p0+PER;
@@ -305,7 +309,7 @@ function exportXlsx(){
     // pełne rozbicie na każdy lek osobno (bez grupy „Pozostałe”)
     const per=new Map(); for(const r of D.qrec){ if(r[1]!==S.prog||(r[3]!==q&&r[3]!==q-1)) continue; let a=per.get(r[0]); if(!a){ a=new Array(subs.length).fill(0); per.set(r[0],a); } a[r[2]]+=r[3]===q?r[4]:-r[4]; }
     const used=subs.map((_,k)=>ROWS.some(o=>Math.abs((per.get(o.ci)||[])[k]||0)>=0.05));
-    const sk=subs.map((_,k)=>k).filter(k=>used[k]);
+    const sk=subs.map((_,k)=>k).filter(k=>used[k]&&(S.sub<0||k===S.sub));
     const hdr=['Lp.','Ośrodek','Miasto','Województwo','Pacjenci '+QL[q-1],'Pacjenci '+QL[q],'Zmiana netto','Zmiana %'].concat(sk.map(k=>'Zmiana: '+subs[k].inn));
     const rnd=v=>Math.round(v*10)/10;
     const aoa=[hdr];
@@ -316,24 +320,25 @@ function exportXlsx(){
     ws['!cols']=[{wch:5},{wch:60},{wch:18},{wch:20},{wch:14},{wch:14},{wch:12},{wch:10}].concat(sk.map(()=>({wch:16})));
     ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:aoa.length-2,c:hdr.length-1}})};
     for(let R=1;R<aoa.length;R++) for(let C=4;C<hdr.length;C++){ const cell=ws[XLSX.utils.encode_cell({r:R,c:C})]; if(cell&&typeof cell.v==='number') cell.z=C===7?'0.0%':(C>=6?'+#,##0.0;-#,##0.0;0':'#,##0.0'); }
-    const info=[['Dynamika pacjentów w ośrodkach'],['Program',p.code+' '+p.name],['Kwartał',QL[q]+' vs '+QL[q-1]],['Województwo',S.ow>=0?D.ow[S.ow]:'cała Polska'],['Kolejność',$('#f-sort').selectedOptions[0]?.textContent||''],[],
+    const info=[['Dynamika pacjentów w ośrodkach'],['Program',p.code+' '+p.name],['Produkt',S.sub>=0?subs[S.sub].inn:'wszystkie leki programu'],['Kwartał',QL[q]+' vs '+QL[q-1]],['Województwo',S.ow>=0?D.ow[S.ow]:'cała Polska'],['Kolejność',$('#f-sort').selectedOptions[0]?.textContent||''],[],
       ['Liczby pacjentów w ośrodkach to szacunki: kwartały odtworzone z kroczących okien 4-kwartalnych zestawień NFZ ICD-10×EAN i skalibrowane do sprawozdań NFZ (IV.3.2).'],['Pacjent leczony kilkoma lekami jest liczony przy każdym z nich (konwencja NFZ). Źródło: programylekowe.info.pl/pacjenci/']];
     const wi=XLSX.utils.aoa_to_sheet(info); wi['!cols']=[{wch:14},{wch:90}];
     const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Ośrodki'); XLSX.utils.book_append_sheet(wb,wi,'Opis');
     const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});
-    const fn=('Dynamika_'+p.code.replace(/\.+$/,'')+'_'+QL[q].replace(/\s+/g,'_').replace(/\./g,'')+(S.ow>=0?'_'+D.ow[S.ow]:'')).replace(/[^0-9A-Za-zÀ-ž_.-]+/g,'_')+'.xlsx';
+    const fn=('Dynamika_'+p.code.replace(/\.+$/,'')+(S.sub>=0?'_'+subs[S.sub].inn:'')+'_'+QL[q].replace(/\s+/g,'_').replace(/\./g,'')+(S.ow>=0?'_'+D.ow[S.ow]:'')).replace(/[^0-9A-Za-zÀ-ž_.-]+/g,'_')+'.xlsx';
     return saveFile(fn,buf);
   }).then(()=>restore('Zapisano')).catch(e=>{ restore(); er.textContent='Nie udało się zapisać pliku Excel: '+(e&&e.message?e.message:e); er.hidden=false; });
 }
 function render(){
   compute(); renderFilters(); renderPager();
   const p=D.programs[S.prog];
-  $('#scope').textContent=`${p.code} ${p.name} · ${QL[S.q]} vs ${QL[S.q-1]} · ${S.ow>=0?'woj. '+D.ow[S.ow]:'cała Polska'}`;
+  $('#scope').textContent=`${p.code} ${p.name}${S.sub>=0?' · '+p.subs[S.sub].inn:''} · ${QL[S.q]} vs ${QL[S.q-1]} · ${S.ow>=0?'woj. '+D.ow[S.ow]:'cała Polska'}`;
   $('#c-sub').textContent='Jeden słupek na ośrodek: kolorowe części to zmiana liczby pacjentów na poszczególnych lekach (przyrost w górę, spadek w dół), czarna kreska i liczba to zmiana netto. Najedź na słupek lub go dotknij, aby zobaczyć szczegóły.';
   renderKPI(); renderLegend(); drawChart(); renderTable();
 }
 function bind(){
-  $('#f-prog').onchange=e=>{ S.prog=+e.target.value; S.page=0; try{history.replaceState(null,'','#p'+S.prog);}catch(_){} render(); };
+  $('#f-prog').onchange=e=>{ S.prog=+e.target.value; S.sub=-1; S.page=0; try{history.replaceState(null,'','#p'+S.prog);}catch(_){} render(); };
+  $('#f-sub').onchange=e=>{ S.sub=+e.target.value; S.page=0; render(); };
   $('#f-q').onchange=e=>{ S.q=+e.target.value; S.page=0; render(); };
   $('#f-ow').onchange=e=>{ S.ow=+e.target.value; S.page=0; render(); };
   $('#f-sort').onchange=e=>{ const [k,d]=e.target.value.split(':'); S.sort={k,d:+d}; S.page=0; render(); };

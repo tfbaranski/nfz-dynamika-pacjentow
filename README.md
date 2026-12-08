@@ -5,9 +5,10 @@ Statyczne narzędzie (HTML + JS, bez serwera) serwisu [programylekowe.info.pl](h
 Dla wybranego programu lekowego i kwartału pokazuje, jak zmieniła się liczba pacjentów na terapii w każdym ośrodku względem poprzedniego kwartału:
 
 - wykres słupkowy: jeden słupek na ośrodek, złożony ze zmian na poszczególnych lekach (przyrost w górę, spadek w dół), z zaznaczoną zmianą netto; 10 ośrodków na raz z przewijaniem do kolejnych;
-- filtry: program lekowy, kwartał (domyślnie ostatni dostępny), opcjonalnie województwo, kolejność ośrodków;
+- filtry: program lekowy, produkt / substancja (domyślnie wszystkie leki programu), kwartał (domyślnie ostatni dostępny), opcjonalnie województwo, kolejność ośrodków;
 - pełna lista ośrodków pod wykresem (kliknięcie wiersza przenosi do niego wykres);
-- eksport pełnej listy do Excela (zmiana dla każdego leku osobno, arkusz z opisem wyboru).
+- eksport pełnej listy do Excela (zmiana dla każdego leku osobno albo dla wybranego produktu, arkusz z opisem wyboru);
+- układ na telefony: filtry w kolumnie, lista ośrodków jako karty, szczegóły słupka po dotknięciu.
 
 ## Dane
 
